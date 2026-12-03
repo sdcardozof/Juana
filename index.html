@@ -10,13 +10,16 @@
   .msg{position:fixed;left:0;right:0;bottom:0;padding:36px max(6vw,18px) max(22px,env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(0,0,0,.8) 60%);color:#ffe9a8;font:italic 500 clamp(16px,2.7vw,25px)/1.4 "Cormorant Garamond",Georgia,serif;text-align:center;text-wrap:balance;pointer-events:none;text-shadow:0 1px 8px #000;animation:in 2.5s ease both}
 .msg iframe{display:block;width:min(420px,100%);height:80px;border:0;border-radius:12px;margin:14px auto 0;pointer-events:auto}
 .msg p{margin:0 auto .5em;max-width:34em}.msg .f{text-align:right;margin:0 auto;font-size:.85em;color:#ffc93c}
+.hint{position:fixed;top:14px;left:0;right:0;text-align:center;color:#ffe9a8;opacity:0;font:italic 500 16px "Cormorant Garamond",Georgia,serif;pointer-events:none;animation:h 6s 1.5s ease both}
+@keyframes h{0%,100%{opacity:0}15%,70%{opacity:.8}}
 @keyframes in{from{opacity:0}to{opacity:1}}
 @media(prefers-reduced-motion:reduce){.msg{animation:none}}
-canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+canvas{touch-action:none;cursor:grab;position:fixed;inset:0;width:100%;height:100%;display:block}
 </style>
 </head>
 <body>
 <canvas id="gl"></canvas>
+<div class="hint">desliza para girar</div>
 <div class="msg"><p>El cuarto piso es el oriente, ella es el sol.</p><p>Salí, mata a la luna envidiosa que no puede creer que haya una que brille más que tú… Juana</p>
 <iframe src="https://open.spotify.com/embed/track/1Iv6gLvrLTOCGzNGf1txYo?utm_source=generator" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy" title="Canción"></iframe></div>
 <script>
@@ -325,14 +328,21 @@ function resize() {
 addEventListener('resize', resize); resize();
 
 const mouse = { x: 0, y: 0, tx: 0, ty: 0 };
-addEventListener('pointermove', e => { mouse.tx = e.clientX / W * 2 - 1; mouse.ty = e.clientY / H * 2 - 1; });
+const rot = { y: 0, p: 0, ty: 0, tp: 0 }; let drag = null;
+cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; try { cv.setPointerCapture(e.pointerId); } catch (_) {} });
+cv.addEventListener('pointermove', e => {
+  if (drag) { rot.ty += (e.clientX - drag.x) / W * 4; rot.tp = clamp(rot.tp + (e.clientY - drag.y) / H * 2, -0.7, 0.7); drag = { x: e.clientX, y: e.clientY }; }
+  else if (e.pointerType === 'mouse') { mouse.tx = e.clientX / W * 2 - 1; mouse.ty = e.clientY / H * 2 - 1; }
+});
+['pointerup', 'pointercancel'].forEach(n => cv.addEventListener(n, () => { drag = null; }));
 let paused = false, t = 0, last = performance.now();
 addEventListener('keydown', e => { if (e.key === ' ') { paused = !paused; e.preventDefault(); } });
 
 function frameLoop(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; if (!paused) t += dt;
   mouse.x += (mouse.tx - mouse.x) * 0.05; mouse.y += (mouse.ty - mouse.y) * 0.05;
-  const ay = Math.sin(t * 0.23) * 0.10 + mouse.x * 0.28, ax = Math.sin(t * 0.17 + 1) * 0.04 + mouse.y * 0.16;
+  rot.y += (rot.ty - rot.y) * 0.15; rot.p += (rot.tp - rot.p) * 0.15;
+  const ay = Math.sin(t * 0.23) * 0.10 + mouse.x * 0.28 + rot.y, ax = Math.sin(t * 0.17 + 1) * 0.04 + mouse.y * 0.16 + rot.p;
   const cy = Math.cos(ay), sy = Math.sin(ay), cx = Math.cos(ax), sx = Math.sin(ax);
   // R = Rx * Ry  (column-major)
   const R = [cy, sx * sy, -cx * sy, 0, cx, sx, sy, -sx * cy, cx * cy];
