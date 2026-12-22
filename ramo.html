@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Para Juana</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;1,500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;1,500&display=swap" media="print" onload="this.media='all'">
 <style>
   html,body{margin:0;height:100%;background:#000;overflow:hidden}
   #out{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
@@ -32,6 +32,26 @@ body.on .hint{animation:h 6s 1s ease both}
 <div class="msg"><p>El cuarto piso es el oriente, ella es el sol.</p><p>Salí, mata a la luna envidiosa que no puede creer que haya una que brille más que tú… Juana</p></div>
 <div class="hint">desliza para girar · doble toque para repetir</div>
 <script>
+
+const au = document.getElementById('au'), startEl = document.getElementById('start'), muteBtn = document.getElementById('mute'), label = startEl.querySelector('span');
+let go = null, wanted = false;
+const icon = () => { muteBtn.innerHTML = au.paused ? '&#9654;' : '&#10074;&#10074;'; };
+const song = () => { const p = au.play(); if (p && p.catch) p.catch(() => {}); };
+function begin() {
+  startEl.classList.add('off'); document.body.classList.add('on');
+  try { if (au.currentTime > 0.3) au.currentTime = 0; } catch (_) {}
+  go();
+}
+document.getElementById('play').addEventListener('click', () => { if (wanted) return; wanted = true; song(); if (go) begin(); else label.textContent = 'armando el ramo…'; });
+muteBtn.addEventListener('click', () => { au.paused ? song() : au.pause(); });
+['play', 'pause', 'ended'].forEach(n => au.addEventListener(n, icon));
+label.textContent = 'cargando…';
+requestAnimationFrame(() => setTimeout(() => {
+  try { go = main(); label.textContent = 'toca para empezar'; if (wanted) begin(); }
+  catch (e) { console.error(e); label.textContent = 'Este navegador no pudo dibujar las flores. Ábrelo en Safari o Chrome.'; }
+}, 60));
+
+function main() {
 const TAU = Math.PI * 2;
 const GLMODE = document.documentElement.dataset.mode === 'gl';
 const out = document.getElementById('out');
@@ -46,7 +66,8 @@ const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a
 const norm = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const LIGHT = norm([-0.50, 0.52, 0.72]);
-const PTS = [];
+const buf = cap => ({ a: new Float32Array(cap * 16), length: 0 });
+let PTS = buf(330000), MESH = buf(90000), INK = buf(4000), OCC = { a: new Float32Array(300000), length: 0 };
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
@@ -55,11 +76,14 @@ let STEM0 = 0, STEMD = 3;
 let N = null, AO = null;
 function put(arr, p, c, v, seed, flag) {
   const n = N || v; N = null;
-  arr.push(p[0], p[1], p[2], c[0], c[1], c[2], n[0], n[1], n[2], AO === null ? aoAt(p) : AO, 1, G.cx, G.cy, G.cz, G.t0, G.d);
+  if (arr.length + 16 > arr.a.length) { const g = new Float32Array((arr.a.length / 16 * 1.3 | 0) * 16); g.set(arr.a); arr.a = g; }
+  const a = arr.a, i = arr.length; arr.length += 16;
+  a[i] = p[0]; a[i + 1] = p[1]; a[i + 2] = p[2]; a[i + 3] = c[0]; a[i + 4] = c[1]; a[i + 5] = c[2]; a[i + 6] = n[0]; a[i + 7] = n[1]; a[i + 8] = n[2];
+  a[i + 9] = AO === null ? aoAt(p) : AO; a[i + 10] = 1; a[i + 11] = G.cx; a[i + 12] = G.cy; a[i + 13] = G.cz; a[i + 14] = G.t0; a[i + 15] = G.d;
 }
 function shade(c, n, extra = 1) { N = n; let k = (0.86 + 0.26 * rand()) * extra; if (rand() < 0.03) k *= 1.3; return [c[0] * k, c[1] * k, c[2] * k]; }
 function setG(c, t0, d) { G.cx = c[0]; G.cy = c[1]; G.cz = c[2]; G.t0 = t0; G.d = d; }
-const HAIR = [], surfSamples = [];
+const HAIR = [], surfSamples = { push() {} };
 function frame(center, axis) {
   const Z = norm(axis);
   let X = cross([0, 1, 0], Z); if (Math.hypot(...X) < 1e-3) X = [1, 0, 0]; X = norm(X);
@@ -172,9 +196,9 @@ function addFlower(center, axis, R, kind) {
 
 
 STYLE.sun = {
-  disc: 0.46, seeds: 2200, dome: 0.09, backN: 2200, nBr: 22,
+  disc: 0.46, seeds: 1500, dome: 0.09, backN: 2200, nBr: 22,
   pet: [[0.95, 0.52, 0.02], [1.0, 0.74, 0.05], [1.0, 0.85, 0.14]], edge: [1, 0.93, 0.4], back: [0.82, 0.62, 0.1],
-  rows: [{ n: 30, L: 1.0, W: 0.095, off: 0, pts: 400, hair: 0, z0: 0 }, { n: 28, L: 0.9, W: 0.09, off: Math.PI / 30, pts: 360, hair: 0, z0: 0.012 }],
+  rows: [{ n: 30, L: 1.0, W: 0.095, off: 0, pts: 330, hair: 0, z0: 0 }, { n: 28, L: 0.9, W: 0.09, off: Math.PI / 30, pts: 290, hair: 0, z0: 0.012 }],
   sh: 0.7, sp: 0.85, zl: 0.12, dr: 0.28, cur: 0.25,
   disc3: (t, r) => {
     let c = mix3([0.05, 0.03, 0.015], [0.2, 0.1, 0.035], smooth(0.0, 0.45, t));
@@ -186,7 +210,7 @@ STYLE.sun = {
 STYLE.chry = {
   disc: 0.24, seeds: 260, dome: 0.22, backN: 260, nBr: 8,
   pet: [[0.92, 0.60, 0.02], [1.0, 0.76, 0.05], [1.0, 0.86, 0.20]], edge: [1, 0.95, 0.5], back: [0.9, 0.66, 0.1],
-  rows: [{ n: 19, L: 1.0, W: 0.1, off: 0, pts: 260, hair: 0, z0: 0 }, { n: 17, L: 0.84, W: 0.095, off: 0.16, pts: 220, hair: 0, z0: 0.05 }, { n: 13, L: 0.6, W: 0.085, off: 0.3, pts: 170, hair: 0, z0: 0.1 }],
+  rows: [{ n: 19, L: 1.0, W: 0.1, off: 0, pts: 200, hair: 0, z0: 0 }, { n: 17, L: 0.84, W: 0.095, off: 0.16, pts: 165, hair: 0, z0: 0.05 }, { n: 13, L: 0.6, W: 0.085, off: 0.3, pts: 120, hair: 0, z0: 0.1 }],
   sh: 0.95, sp: 0.5, zl: 0.42, dr: 0.38, cur: 0.4,
   disc3: (t, r) => mix3([0.36, 0.52, 0.06], [0.88, 0.76, 0.1], smooth(0.35, 0.95, t) * (0.6 + 0.4 * r)),
 };
@@ -232,7 +256,6 @@ const HT = -2.0;                        // height of the ribbon along the axis
 const at = (x, y, h) => [0, 1, 2].map(q => D[q] + XA[q] * x + YA[q] * y + U[q] * h);
 const cyl = (r, a, h) => at(r * Math.cos(a), r * Math.sin(a), h);
 function aoAt(p) { return 0.28 + 0.72 * smooth(0.62, 1.22, Math.hypot(p[0] - D[0], p[1] - D[1], p[2] - D[2])); }
-const MESH = [], OCC = [];
 
 // solid sheet: pos(u,v) in world space, col(u,v), ao(u); out(p) = outward direction
 function addSheet(pos, col, ao, nu, nv, outw) {
@@ -248,7 +271,7 @@ function addSheet(pos, col, ao, nu, nv, outw) {
     const k = i * (nv + 1) + j; [k, k + 1, k + nv + 1, k + 1, k + nv + 2, k + nv + 1].forEach(push);
   }
   AO = null;
-  for (let i = 0; i < 9000; i++) OCC.push(pos(rand(), rnd(-1, 1)));
+  for (let i = 0; i < 4500; i++) { const q = pos(rand(), rnd(-1, 1)), k = OCC.length; if (k + 3 <= OCC.a.length) { OCC.a[k] = q[0]; OCC.a[k + 1] = q[1]; OCC.a[k + 2] = q[2]; OCC.length += 3; } }
 }
 const radial = P => { const d = sub(P, D), h = d[0] * U[0] + d[1] * U[1] + d[2] * U[2]; return norm(sub(d, mul(U, h))); };
 
@@ -266,7 +289,7 @@ function addPaper(az, half, len, side, off, pal, seed, t0) {
     return cyl(r, a, HT + s * 0.88);
   };
   setG(tie, t0, 2.0);
-  addSheet(pos, (u, v) => mix3(pal[1], pal[0], smooth(0, 0.35, u)), u => 0.16 + 0.84 * smooth(0.45, 1.0, u), 34, 30, radial);
+  addSheet(pos, (u, v) => mix3(pal[1], pal[0], smooth(0, 0.35, u)), u => 0.16 + 0.84 * smooth(0.45, 1.0, u), 28, 24, radial);
 }
 function ball(c, r) { const n = norm([rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)]); return [add(c, mul(n, r * (0.75 + 0.25 * rand()))), n]; }
 
@@ -326,7 +349,6 @@ function addCard(c, axis, hw, hh, tilt, foot) {
   for (const sx of [-0.09, 0.09]) tube(P(sx, -hh + 0.2, 0.04), fork, [0, 0, 0], 0.014, 0.014, [0.85, 0.88, 0.95], [1, 1, 1], 420);
   tube(fork, foot, [0, 0, 0], 0.012, 0.012, [0.7, 0.75, 0.82], [0.9, 0.93, 1], 700);
 }
-const INK = [];
 const RED_P = [[0.93, 0.10, 0.045], [0.62, 0.035, 0.02]], GOLD_P = [[0.86, 0.56, 0.20], [0.55, 0.32, 0.08]];
 function dirAt(aD, fD) {
   const a = aD * Math.PI / 180, f = fD * Math.PI / 180, s = Math.sin(a), c = Math.cos(a);
@@ -336,11 +358,11 @@ function bakeShadows() {
   const X = norm(cross(LIGHT, [0, 0, 1])), Y = cross(LIGHT, X), S = 230, E = 3.4, dm = new Float32Array(S * S).fill(-1e9);
   const dot = (a, i, b) => a[i] * b[0] + a[i + 1] * b[1] + a[i + 2] * b[2], cell = q => ((q / E * 0.5 + 0.5) * S) | 0;
   const hit = (a, i) => { const x = cell(dot(a, i, X)), y = cell(dot(a, i, Y)); if (x >= 0 && y >= 0 && x < S && y < S) { const k = y * S + x, d = dot(a, i, LIGHT); if (d > dm[k]) dm[k] = d; } };
-  for (let i = 0; i < PTS.length; i += 16) hit(PTS, i);
-  for (const p of OCC) hit(p, 0);
-  for (const A of [PTS, MESH]) {
-    const R = A === MESH ? 3 : 2, bias = A === MESH ? 0.13 : 0.075;
-    for (let i = 0; i < A.length; i += 16) {
+  for (let i = 0; i < PTS.length; i += 16) hit(PTS.a, i);
+  for (let i = 0; i < OCC.length; i += 3) hit(OCC.a, i);
+  for (const B of [PTS, MESH]) {
+    const A = B.a, R = B === MESH ? 3 : 2, bias = B === MESH ? 0.13 : 0.075;
+    for (let i = 0; i < B.length; i += 16) {
       const x = cell(dot(A, i, X)), y = cell(dot(A, i, Y)), d = dot(A, i, LIGHT); let n = 0, h = 0;
       for (let b = -R; b <= R; b++) for (let a = -R; a <= R; a++) { const q = x + a, r = y + b; if (q < 0 || r < 0 || q >= S || r >= S) continue; n++; if (dm[r * S + q] > d + bias) h++; }
       A[i + 10] = n ? 1 - h / n : 1;
@@ -452,9 +474,10 @@ gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRA
 gl.linkProgram(prog); gl.useProgram(prog);
 const loc = {}; for (const n of ['aPos', 'aCol', 'aCen', 'aG', 'aN', 'aX']) loc[n] = gl.getAttribLocation(prog, n);
 const U_ = {}; for (const n of ['uR', 'uT', 'uF', 'uAsp', 'uPs', 'uGrow', 'uOff', 'uRound', 'uPaper', 'uL']) U_[n] = gl.getUniformLocation(prog, n);
-const NP = PTS.length / 16, NM = MESH.length / 16, NI = INK.length / 16, ALL = new Float32Array(PTS.length + MESH.length + INK.length), vb = gl.createBuffer();
-ALL.set(PTS); ALL.set(MESH, PTS.length); ALL.set(INK, PTS.length + MESH.length);
-gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, ALL, gl.STATIC_DRAW);
+const NP = PTS.length / 16, NM = MESH.length / 16, NI = INK.length / 16, vb = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, (PTS.length + MESH.length + INK.length) * 4, gl.STATIC_DRAW);
+{ let o = 0; for (const B of [PTS, MESH, INK]) { gl.bufferSubData(gl.ARRAY_BUFFER, o * 4, B.a.subarray(0, B.length)); o += B.length; } }
+PTS = MESH = INK = OCC = null;
 [['aPos', 3, 0], ['aCol', 3, 12], ['aCen', 3, 44], ['aG', 2, 56], ['aN', 3, 24], ['aX', 2, 36]].forEach(([n, k, o]) => { gl.enableVertexAttribArray(loc[n]); gl.vertexAttribPointer(loc[n], k, gl.FLOAT, false, 64, o); });
 gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
 
@@ -462,7 +485,7 @@ const ctx = GLMODE ? null : out.getContext('2d');
 const small = document.createElement('canvas'), sctx = GLMODE ? null : small.getContext('2d', { willReadFrequently: true });
 let W, H, DPR, fs, cw, chh, cols, rows, stars = [];
 function resize() {
-  DPR = Math.min(window.devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight;
+  DPR = Math.min(window.devicePixelRatio || 1, GLMODE ? 1.75 : 1.5); W = innerWidth; H = innerHeight;
   if (GLMODE) { cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR); }
   else {
     out.width = W * DPR; out.height = H * DPR;
@@ -485,7 +508,7 @@ out.addEventListener('pointermove', e => {
 let T = 0; out.addEventListener('dblclick', () => { T = 0; });
 
 const RAMP = ' .,:;i1tfLCG08@';
-let t = 0, last = performance.now(), lastDraw = 0;
+let started = false, t = 0, last = performance.now(), lastDraw = 0;
 function drawGL(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; t += dt; T += dt;
   mouse.x += (mouse.tx - mouse.x) * 0.05; mouse.y += (mouse.ty - mouse.y) * 0.05;
@@ -531,17 +554,10 @@ function frameLoop(now) {
 }
 requestAnimationFrame(frameLoop);
 
-const au = document.getElementById('au'), startEl = document.getElementById('start'), muteBtn = document.getElementById('mute');
-let started = false;
-function begin() {
-  if (started) return; started = true; T = parseFloat(new URLSearchParams(location.search).get('t')) || 0;
-  const pr = au.play(); if (pr && pr.catch) pr.catch(() => {});
-  startEl.classList.add('off'); document.body.classList.add('on');
-}
-document.getElementById('play').addEventListener('click', begin);
-muteBtn.addEventListener('click', () => { if (au.paused) { au.play(); muteBtn.innerHTML = '&#10074;&#10074;'; } else { au.pause(); muteBtn.innerHTML = '&#9654;'; } });
-au.addEventListener('ended', () => { muteBtn.innerHTML = '&#9654;'; });
+window.__dbg = { rot, NP, NM };
+return () => { T = parseFloat(new URLSearchParams(location.search).get('t')) || 0; started = true; };
 
+}
 </script>
 </body>
 </html>
