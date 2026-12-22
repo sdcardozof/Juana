@@ -45,14 +45,19 @@ const smooth = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 
 const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const norm = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const LIGHT = norm([-0.35, 0.55, 0.78]);
+const LIGHT = norm([-0.50, 0.52, 0.72]);
 const PTS = [];
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
 const G = { cx: 0, cy: 0, cz: 0, t0: 0, d: 1 };
 let STEM0 = 0, STEMD = 3;
-function put(arr, p, c, v, seed, flag) { arr.push(p[0], p[1], p[2], c[0], c[1], c[2], v[0], v[1], v[2], seed, flag, G.cx, G.cy, G.cz, G.t0, G.d); }
+let N = null, AO = null;
+function put(arr, p, c, v, seed, flag) {
+  const n = N || v; N = null;
+  arr.push(p[0], p[1], p[2], c[0], c[1], c[2], n[0], n[1], n[2], AO === null ? aoAt(p) : AO, 1, G.cx, G.cy, G.cz, G.t0, G.d);
+}
+function shade(c, n, extra = 1) { N = n; let k = (0.86 + 0.26 * rand()) * extra; if (rand() < 0.03) k *= 1.3; return [c[0] * k, c[1] * k, c[2] * k]; }
 function setG(c, t0, d) { G.cx = c[0]; G.cy = c[1]; G.cz = c[2]; G.t0 = t0; G.d = d; }
 const HAIR = [], surfSamples = [];
 function frame(center, axis) {
@@ -63,15 +68,6 @@ function frame(center, axis) {
     pt: p => [center[0] + X[0] * p[0] + Y[0] * p[1] + Z[0] * p[2], center[1] + X[1] * p[0] + Y[1] * p[1] + Z[1] * p[2], center[2] + X[2] * p[0] + Y[2] * p[1] + Z[2] * p[2]],
     dir: p => [X[0] * p[0] + Y[0] * p[1] + Z[0] * p[2], X[1] * p[0] + Y[1] * p[1] + Z[1] * p[2], X[2] * p[0] + Y[2] * p[1] + Z[2] * p[2]],
   };
-}
-
-// shade a colour by a world normal, with grain
-function shade(c, n, extra = 1) {
-  if (n[2] < 0) n = [-n[0], -n[1], -n[2]];
-  const diff = Math.max(0, n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]);
-  let s = (0.38 + 0.8 * diff) * (0.84 + 0.3 * rand()) * extra;
-  if (rand() < 0.04) s *= 1.45;
-  return [Math.min(1, c[0] * s), Math.min(1, c[1] * s), Math.min(1, c[2] * s)];
 }
 
 // generic parametric surface -> points + hairs. pos(u,v): u 0..1 along, v -1..1 across (local frame)
@@ -188,12 +184,31 @@ STYLE.sun = {
   },
 };
 STYLE.chry = {
-  disc: 0.2, seeds: 240, dome: 0.3, backN: 260, nBr: 8,
-  pet: [[0.7, 0.78, 0.08], [1.0, 0.85, 0.04], [1.0, 0.93, 0.22]], edge: [1, 0.96, 0.5], back: [0.85, 0.8, 0.15],
-  rows: [{ n: 24, L: 1.0, W: 0.06, off: 0, pts: 170, hair: 0, z0: 0 }, { n: 20, L: 0.82, W: 0.06, off: 0.13, pts: 150, hair: 0, z0: 0.02 }, { n: 15, L: 0.62, W: 0.055, off: 0.2, pts: 130, hair: 0, z0: 0.04 }],
-  sh: 0.8, sp: 0.55, zl: 0.3, dr: 0.3, cur: 0.2,
-  disc3: (t, r) => mix3([0.78, 0.82, 0.14], [0.55, 0.66, 0.08], t * (0.5 + 0.5 * r)),
+  disc: 0.24, seeds: 260, dome: 0.22, backN: 260, nBr: 8,
+  pet: [[0.92, 0.60, 0.02], [1.0, 0.76, 0.05], [1.0, 0.86, 0.20]], edge: [1, 0.95, 0.5], back: [0.9, 0.66, 0.1],
+  rows: [{ n: 19, L: 1.0, W: 0.1, off: 0, pts: 260, hair: 0, z0: 0 }, { n: 17, L: 0.84, W: 0.095, off: 0.16, pts: 220, hair: 0, z0: 0.05 }, { n: 13, L: 0.6, W: 0.085, off: 0.3, pts: 170, hair: 0, z0: 0.1 }],
+  sh: 0.95, sp: 0.5, zl: 0.42, dr: 0.38, cur: 0.4,
+  disc3: (t, r) => mix3([0.36, 0.52, 0.06], [0.88, 0.76, 0.1], smooth(0.35, 0.95, t) * (0.6 + 0.4 * r)),
 };
+function addLeaf(origin, az, L, Wd) {
+  const fr = frame(origin, [0, 0.15, 1]), ph = rnd(0, TAU);
+  const pos = (u, v) => {
+    const uc = clamp(u), w = Wd * Math.pow(Math.sin(Math.PI * Math.pow(uc, 0.55)), 0.85);
+    const x = L * uc, y = w * v, ca = Math.cos(az), sa = Math.sin(az);
+    const z = -L * 0.25 * uc * uc + 0.22 * w * Math.abs(v) + 0.02 * L * Math.sin(uc * 14 + v * 3 + ph);
+    return [x * ca - y * sa, x * sa + y * ca - 0.22 * L * uc * uc, z];
+  };
+  const dk = [0.07, 0.20, 0.05], lt = [0.30, 0.50, 0.13];
+  const col = (u, v) => {
+    const av = Math.abs(v);
+    let c = mix3(dk, lt, 0.2 + 0.5 * rand() * (0.4 + u));
+    if (av < 0.05) c = mix3(c, [0.55, 0.7, 0.3], 0.7);
+    if (Math.abs(Math.sin((u * 9 - av * 3) * Math.PI)) < 0.1) c = mix3(c, lt, 0.5);
+    return mix3(c, [0.5, 0.6, 0.25], smooth(0.9, 1, av) * 0.5);
+  };
+  addSurf(fr, pos, col, 6500, 220, { len: L * 0.03, base: [0.45, 0.6, 0.3], tip: [0.75, 0.85, 0.55] });
+}
+
 function addStem(a, ctrl, b, rad, nPts) {
   for (let i = 0; i < nPts; i++) {
     const t = rand(), m = 1 - t, th = rnd(0, TAU), r = rad * (1.2 - 0.4 * t);
@@ -212,111 +227,184 @@ function addStem(a, ctrl, b, rad, nPts) {
 
 
 
-function addWrap(n, col, p) {
-  const fr = frame(D, U), c0 = add(D, mul(U, -1.0));
-  for (let i = 0; i < n; i++) {
-    const az = p.az0 + i * TAU / n + rnd(-.08, .08), L = p.L * rnd(.92, 1.08), W = p.W * rnd(.9, 1.1), tw = rnd(-.2, .2);
-    const pos = (u, v) => {
-      const uc = clamp(u), w = W * Math.pow(Math.sin(Math.PI * Math.pow(uc, 0.6)), 0.7);
-      const r = p.rb + L * uc, a = az + (v * w + tw * uc * uc) / r;
-      const z = p.zb + p.dz * Math.pow(uc, 0.9) + 0.12 * w * Math.abs(v) + 0.04 * Math.sin(uc * 9 + v * 4 + i);
-      return [r * Math.cos(a), r * Math.sin(a), z];
-    };
-    const colf = (u, v) => {
-      let c = mix3(col[1], col[0], 0.35 + 0.65 * u);
-      c = mix3(c, col[2], Math.exp(-v * v / 0.01) * 0.35);
-      const k = 0.9 + 0.2 * Math.sin(u * 14 + i * 2 + v * 3);
-      return [c[0] * k, c[1] * k, c[2] * k];
-    };
-    setG(c0, p.t0 + i * 0.12, 1.6);
-    addSurf(fr, pos, colf, p.pts, 0, null);
+const U = norm([0.11, 0.83, 0.55]), XA = norm(cross([0, 1, 0], U)), YA = norm(cross(U, XA)), D = [-0.1, 0.12, 0.1];
+const HT = -2.0;                        // height of the ribbon along the axis
+const at = (x, y, h) => [0, 1, 2].map(q => D[q] + XA[q] * x + YA[q] * y + U[q] * h);
+const cyl = (r, a, h) => at(r * Math.cos(a), r * Math.sin(a), h);
+function aoAt(p) { return 0.28 + 0.72 * smooth(0.62, 1.22, Math.hypot(p[0] - D[0], p[1] - D[1], p[2] - D[2])); }
+const MESH = [], OCC = [];
+
+// solid sheet: pos(u,v) in world space, col(u,v), ao(u); out(p) = outward direction
+function addSheet(pos, col, ao, nu, nv, outw) {
+  const e = 0.003, V = [];
+  for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) {
+    const u = i / nu, v = -1 + 2 * j / nv, P = pos(u, v);
+    let n = norm(cross(sub(pos(u + e, v), pos(u - e, v)), sub(pos(u, v + e), pos(u, v - e))));
+    const o = outw(P); if (n[0] * o[0] + n[1] * o[1] + n[2] * o[2] < 0) n = mul(n, -1);
+    V.push([P, col(u, v), n, ao(u, v)]);
   }
+  const push = k => { const q = V[k]; AO = q[3]; N = q[2]; put(MESH, q[0], q[1], q[2]); };
+  for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
+    const k = i * (nv + 1) + j; [k, k + 1, k + nv + 1, k + 1, k + nv + 2, k + nv + 1].forEach(push);
+  }
+  AO = null;
+  for (let i = 0; i < 9000; i++) OCC.push(pos(rand(), rnd(-1, 1)));
 }
-function ball(c, r, k) { const th = rnd(0, TAU), ph = Math.acos(rnd(-1, 1)), rr = r * Math.cbrt(rand()); return [c[0] + rr * Math.sin(ph) * Math.cos(th), c[1] + rr * Math.sin(ph) * Math.sin(th), c[2] + rr * Math.cos(ph)]; }
-function addStatice(base, tip, nBr) {
-  const dv = sub(tip, base);
-  for (let b = 0; b < nBr; b++) {
-    const t0 = rnd(0.45, 0.7), st = [0, 1, 2].map(q => base[q] + dv[q] * t0 + rnd(-.05, .05));
-    const en = [tip[0] + rnd(-.4, .4), tip[1] + rnd(-.25, .3), tip[2] + rnd(-.25, .25)];
-    for (let i = 0; i < 60; i++) { const t = rand(); put(PTS, [0, 1, 2].map(q => base[q] + (en[q] - base[q]) * t + rnd(-.004, .004)), [0.24, 0.42, 0.17], [0, 0, 0], rand(), 0); }
-    for (let k = 0; k < 16; k++) {
-      const c = [0, 1, 2].map(q => st[q] + (en[q] - st[q]) * (k / 15)), r = 0.05 * (1 - 0.4 * k / 15);
-      for (let j = 0; j < 30; j++) {
-        const p = ball(c, r), col = mix3([0.38, 0.25, 0.68], [0.72, 0.52, 0.92], rand()), lit = 0.6 + 0.7 * clamp((p[1] - c[1]) / r * 0.5 + 0.5);
-        put(PTS, p, col.map(x => Math.min(1, x * lit * rnd(.85, 1.1))), [0, 0, 0], rand(), 0);
-      }
+const radial = P => { const d = sub(P, D), h = d[0] * U[0] + d[1] * U[1] + d[2] * U[2]; return norm(sub(d, mul(U, h))); };
+
+// square paper wrapped as a cone, corner pointing up
+function addPaper(az, half, len, side, off, pal, seed, t0) {
+  const tie = at(0, 0, HT);
+  const pos = (u, v) => {
+    const s = u * len * (1 - side * Math.pow(Math.abs(v), 1.15)), a = az + v * half * (0.75 + 0.25 * u);
+    const open = 1 - Math.exp(-s * 2.2);
+    let r = (pal === RED_P ? 0.15 : 0.10) + s * (0.33 + 0.18 * open) + off * open + 0.05 * v * open;
+    r *= 1 + 0.07 * v * v * open;
+    const tip = Math.max(0, s - 2.3); r += 0.3 * tip * tip;
+    const pinch = Math.exp(-s * 2.6);
+    r += 0.035 * pinch * Math.sin(a * 11 + seed) + 0.022 * open * Math.sin(s * 3.1 + v * 4 + seed) + 0.014 * open * Math.abs(Math.sin(v * 5 + s * 2.3 + seed * 2));
+    return cyl(r, a, HT + s * 0.88);
+  };
+  setG(tie, t0, 2.0);
+  addSheet(pos, (u, v) => mix3(pal[1], pal[0], smooth(0, 0.35, u)), u => 0.16 + 0.84 * smooth(0.45, 1.0, u), 34, 30, radial);
+}
+function ball(c, r) { const n = norm([rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)]); return [add(c, mul(n, r * (0.75 + 0.25 * rand()))), n]; }
+
+// statice: ruffled purple papery clusters along a branching stem
+function addStatice(base, tip, n, spread) {
+  for (let i = 0; i < 400; i++) { const t = rand(); put(PTS, [0, 1, 2].map(q => base[q] + (tip[q] - base[q]) * t + rnd(-.012, .012)), [0.25, 0.42, 0.16], [0, 0, 0]); }
+  for (let k = 0; k < n; k++) {
+    const t = 0.42 + 0.6 * k / n, w = spread * (1.15 - 0.75 * (k / n));
+    const c = [0, 1, 2].map(q => base[q] + (tip[q] - base[q]) * t + rnd(-w, w)), r = rnd(0.07, 0.105), ph = rnd(0, TAU), hue = rand();
+    for (let j = 0; j < 230; j++) {
+      const [p, nn] = ball(c, r), ruf = 0.5 + 0.5 * Math.sin(nn[0] * 13 + ph) * Math.sin(nn[1] * 15 + ph * 2) * Math.sin(nn[2] * 12);
+      const q = add(p, mul(nn, r * 0.45 * (ruf - 0.5)));
+      put(PTS, q, shade(mix3(mix3([0.24, 0.14, 0.50], [0.32, 0.18, 0.60], hue), [0.62, 0.48, 0.92], Math.pow(ruf, 1.6)), nn), [0, 0, 0]);
     }
   }
 }
 function addFiller(base, tip, nBr) {
   for (let b = 0; b < nBr; b++) {
-    const en = [tip[0] + rnd(-.5, .5), tip[1] + rnd(-.3, .3), tip[2] + rnd(-.3, .3)];
-    for (let i = 0; i < 50; i++) { const t = rand(); put(PTS, [0, 1, 2].map(q => base[q] + (en[q] - base[q]) * t), [0.25, 0.42, 0.14], [0, 0, 0], rand(), 0); }
-    for (let k = 0; k < 22; k++) {
-      const t = 0.35 + 0.65 * k / 21, c = [0, 1, 2].map(q => base[q] + (en[q] - base[q]) * t + rnd(-.03, .03));
-      for (let j = 0; j < 14; j++) put(PTS, ball(c, 0.03), mix3([0.28, 0.48, 0.12], [0.72, 0.8, 0.22], Math.pow(rand(), 1.6)).map(x => x * rnd(.8, 1.15)), [0, 0, 0], rand(), 0);
+    const en = [0, 1, 2].map(q => tip[q] + rnd(-.24, .24));
+    for (let i = 0; i < 90; i++) { const t = rand(); put(PTS, [0, 1, 2].map(q => base[q] + (en[q] - base[q]) * t), [0.25, 0.42, 0.14], [0, 0, 0]); }
+    for (let k = 0; k < 26; k++) {
+      const t = 0.72 + 0.28 * k / 25, w = 0.07 * (1.2 - k / 25), c = [0, 1, 2].map(q => base[q] + (en[q] - base[q]) * t + rnd(-w, w));
+      const col = mix3([0.30, 0.50, 0.12], [0.68, 0.74, 0.20], rand());
+      for (let j = 0; j < 16; j++) { const [p, nn] = ball(c, 0.022); put(PTS, p, shade(col, nn), [0, 0, 0]); }
     }
   }
 }
 function addPom(c, r) {
-  for (let i = 0; i < 420; i++) {
-    const n = norm([rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)]), p = add(c, mul(n, r));
-    const dots = 0.8 + 0.3 * Math.sin(n[0] * 28) * Math.sin(n[1] * 28) * Math.sin(n[2] * 28);
-    put(PTS, p, shade(mix3([0.8, 0.84, 0.16], [0.95, 0.88, 0.2], rand()).map(x => x * dots), n), [0, 0, 0], rand(), 0);
+  for (let i = 0; i < 300; i++) {
+    const y = 1 - 2 * (i + .5) / 300, a = i * 2.39996323, q = Math.sqrt(1 - y * y), n0 = [q * Math.cos(a), y, q * Math.sin(a)];
+    for (let j = 0; j < 7; j++) {
+      const n = norm([n0[0] + rnd(-.07, .07), n0[1] + rnd(-.07, .07), n0[2] + rnd(-.07, .07)]), k = 1 - Math.hypot(...sub(n, n0)) * 9;
+      put(PTS, add(c, mul(n, r * (1 + 0.09 * k))), shade(mix3([0.55, 0.60, 0.06], [1, 0.86, 0.16], clamp(k)), n), [0, 0, 0]);
+    }
   }
 }
-function addCard(c, axis, hw, hh, rot, tail) {
-  const fr = frame(c, axis), cs = Math.cos(rot), sn = Math.sin(rot);
-  for (let i = 0; i < 2600; i++) {
-    const x = rnd(-1, 1) * hw, y = rnd(-1, 1) * hh, xr = x * cs - y * sn, yr = x * sn + y * cs;
-    const l = 0.94 + 0.06 * Math.cos(y * 90), p = fr.pt([xr, yr, 0.02 * Math.sin(x * 4)]);
-    put(PTS, p, shade([0.95 * l, 0.94 * l, 0.97 * l], fr.dir([0, 0, 1]), 1.05), [0, 0, 0], rand(), 0);
+function tube(a, b, bend, r0, r1, c0, c1, n) {
+  const d = norm(sub(b, a)), X = norm(cross(d, [0.3, 0.2, 1])), Y = cross(d, X);
+  for (let i = 0; i < n; i++) {
+    const t = rand(), th = rnd(0, TAU), r = r0 + (r1 - r0) * t, nn = add(mul(X, Math.cos(th)), mul(Y, Math.sin(th))), k = Math.sin(Math.PI * t);
+    put(PTS, [0, 1, 2].map(q => a[q] + (b[q] - a[q]) * t + bend[q] * k + nn[q] * r), shade(mix3(c0, c1, rand() * 0.6 + 0.4 * t), nn), [0, 0, 0]);
   }
-  const b0 = fr.pt([-hh * sn, -hh * cs, 0.0]);
-  for (let i = 0; i < 160; i++) { const t = rand(); put(PTS, add(add(b0, mul(sub(tail, b0), t)), [rnd(-.008, .008), rnd(-.008, .008), rnd(-.008, .008)]), [0.72, 0.84, 0.95], [0, 0, 0], rand(), 0); }
 }
-
-const U = norm([0, 0.3, 1]), XA = [1, 0, 0], YA = norm(cross(U, XA)), D = [0, -0.55, -0.8];
-const RED_P = [[0.9, 0.12, 0.06], [0.55, 0.04, 0.03], [1, 0.36, 0.22]], GOLD_P = [[0.95, 0.66, 0.15], [0.62, 0.36, 0.06], [1, 0.86, 0.42]];
+// white card with the handwritten note, held by a clear pick
+function addCard(c, axis, hw, hh, tilt, foot) {
+  const fr = frame(c, axis), cs = Math.cos(tilt), sn = Math.sin(tilt);
+  const P = (x, y, z = 0) => fr.pt([x * cs - y * sn, x * sn + y * cs, z + 0.05 * (x / hw) * (x / hw)]);
+  addSheet((u, v) => P(v * hw, (u * 2 - 1) * hh), () => [0.93, 0.90, 0.96], () => 1, 6, 8, () => axis);
+  const cw_ = 640, ch_ = Math.round(cw_ * hh / hw), k = document.createElement('canvas'); k.width = cw_; k.height = ch_;
+  const x = k.getContext('2d', { willReadFrequently: true }); x.font = 'italic 47px "Segoe Script","Bradley Hand",cursive'; x.fillStyle = '#000';
+  ['El cuarto piso es el oriente,', 'ella es el sol. Salí, mata a', 'la luna envidiosa que no', 'puede creer que haya una', 'que brille más que tú…', 'Juana'].forEach((l, i) => x.fillText(l, 34, 62 + i * (ch_ - 50) / 6, cw_ - 60));
+  const d = x.getImageData(0, 0, cw_, ch_).data; AO = 1;
+  for (let j = 0; j < ch_; j += 3) for (let i = 0; i < cw_; i += 3) if (d[(j * cw_ + i) * 4 + 3] > 110)
+    put(INK, P((i / cw_ * 2 - 1) * hw, (1 - j / ch_ * 2) * hh, 0.012), [0.16, 0.13, 0.24], [0, 0, 0]);
+  AO = null;
+  const fork = P(0, -hh - 0.12, 0.03);
+  for (const sx of [-0.09, 0.09]) tube(P(sx, -hh + 0.2, 0.04), fork, [0, 0, 0], 0.014, 0.014, [0.85, 0.88, 0.95], [1, 1, 1], 420);
+  tube(fork, foot, [0, 0, 0], 0.012, 0.012, [0.7, 0.75, 0.82], [0.9, 0.93, 1], 700);
+}
+const INK = [];
+const RED_P = [[0.93, 0.10, 0.045], [0.62, 0.035, 0.02]], GOLD_P = [[0.86, 0.56, 0.20], [0.55, 0.32, 0.08]];
 function dirAt(aD, fD) {
   const a = aD * Math.PI / 180, f = fD * Math.PI / 180, s = Math.sin(a), c = Math.cos(a);
   return norm([0, 1, 2].map(q => U[q] * c + (XA[q] * Math.cos(f) + YA[q] * Math.sin(f)) * s));
 }
+function bakeShadows() {
+  const X = norm(cross(LIGHT, [0, 0, 1])), Y = cross(LIGHT, X), S = 230, E = 3.4, dm = new Float32Array(S * S).fill(-1e9);
+  const dot = (a, i, b) => a[i] * b[0] + a[i + 1] * b[1] + a[i + 2] * b[2], cell = q => ((q / E * 0.5 + 0.5) * S) | 0;
+  const hit = (a, i) => { const x = cell(dot(a, i, X)), y = cell(dot(a, i, Y)); if (x >= 0 && y >= 0 && x < S && y < S) { const k = y * S + x, d = dot(a, i, LIGHT); if (d > dm[k]) dm[k] = d; } };
+  for (let i = 0; i < PTS.length; i += 16) hit(PTS, i);
+  for (const p of OCC) hit(p, 0);
+  for (const A of [PTS, MESH]) {
+    const R = A === MESH ? 3 : 2, bias = A === MESH ? 0.13 : 0.075;
+    for (let i = 0; i < A.length; i += 16) {
+      const x = cell(dot(A, i, X)), y = cell(dot(A, i, Y)), d = dot(A, i, LIGHT); let n = 0, h = 0;
+      for (let b = -R; b <= R; b++) for (let a = -R; a <= R; a++) { const q = x + a, r = y + b; if (q < 0 || r < 0 || q >= S || r >= S) continue; n++; if (dm[r * S + q] > d + bias) h++; }
+      A[i + 10] = n ? 1 - h / n : 1;
+    }
+  }
+}
 function buildScene() {
-  const root = add(D, mul(U, -1.3));
-  addWrap(6, GOLD_P, { rb: 0.45, L: 1.65, W: 0.7, zb: -1.1, dz: 0.95, az0: 0.5, pts: 6000, t0: 0.0 });
-  addWrap(7, RED_P, { rb: 0.4, L: 1.5, W: 0.62, zb: -0.95, dz: 1.0, az0: 0.2, pts: 7000, t0: 0.3 });
+  const tie = at(0, 0, HT), rad = Math.PI / 180;
+  // stems under the ribbon
+  setG(tie, 0, 1.6); AO = 0.95;
+  for (let i = 0; i < 11; i++) {
+    const a = i * 2.4, r = 0.03 + 0.075 * Math.sqrt(i / 10), L = rnd(1.0, 1.3), big = i % 4 === 0;
+    tube(cyl(r, a, HT + 0.2), cyl(r * 2.1 + 0.03, a + 0.5, HT - L), [rnd(-.03, .03), 0, rnd(-.03, .03)], big ? 0.042 : 0.022, big ? 0.045 : 0.02, [0.20, 0.36, 0.10], [0.46, 0.56, 0.22], big ? 2600 : 1300);
+  }
+  addLeaf(cyl(0.1, 0, HT - 0.78), 0.75, 0.42, 0.13); addLeaf(cyl(0.1, 3, HT - 0.95), 2.6, 0.34, 0.11);
+  AO = null;
+  // gold sheets inside, red sheets outside
+  [[205, 0.0], [335, 0.12], [92, 0.24], [28, 0.3], [150, 0.36]].forEach(([d, t], i) => addPaper(d * rad, 0.72, 3.2 + 0.14 * (i % 2), 0.30, -0.06, GOLD_P, i * 1.7, 0.5 + t));
+  [[238, 0], [302, 0.15], [0, 0.3], [62, 0.45], [120, 0.6], [180, 0.75]].forEach(([d, t], i) => addPaper(d * rad, 0.74, (i < 2 ? 2.72 : 3.05) + 0.08 * (i % 2), 0.24, 0.085, RED_P, i * 2.3 + 1, 0.7 + t));
+  // crumpled paper under the ribbon
+  setG(tie, 0.5, 1.4);
+  for (let k = 0; k < 2; k++) addSheet((u, v) => {
+    const a = Math.PI * (v + k) * 0.54 * 2 / 1.08 + k * 0.2, s = u * (0.62 + 0.13 * Math.sin(a * 3 + k));
+    const r = 0.135 + 0.2 * s + 0.03 * k + (0.012 + 0.05 * s) * Math.sin(a * 7 + s * 6) + 0.022 * Math.abs(Math.sin(a * 5 - s * 11 + 1)) * smooth(0, .15, s);
+    return cyl(r, a, HT - s);
+  }, u => mix3(RED_P[0], RED_P[1], 0.25 * u), () => 0.55, 22, 60, radial);
+  // yellow ribbon and tails
+  setG(tie, 1.6, 0.8);
+  addSheet((u, v) => cyl(0.182 + 0.012 * Math.sin(v * 20), Math.PI * v * 1.02, HT + (u - 0.5) * 0.085 + 0.02 * Math.sin(v * 3)), () => [1, 0.76, 0.03], () => 1, 3, 48, radial);
+  const tail = (a, L, dr, tw) => { const o = cyl(0.19, a, HT), dd = norm(add(mul(sub(cyl(1, a, HT), tie), dr), mul(U, -0.35))), sd = norm(cross(dd, [0, 0, 1]));
+    addSheet((u, v) => { const w = 0.042, c = add(o, mul(dd, u * L)); return [c[0] + sd[0] * v * w, c[1] + sd[1] * v * w - 0.12 * Math.sin(u * 3) * L, c[2] + 0.05 * Math.sin(u * 6 + tw) + 0.02 * v]; }, () => [1, 0.76, 0.03], () => 1, 14, 3, () => [0, 0, 1]); };
+  tail(-0.25, 0.7, 1, 0); tail(-0.75, 0.5, 0.8, 2);
+
   const heads = [
-    { a: 16, f: 215, rho: 1.2, R: 0.74, k: 'sun' }, { a: 34, f: -25, rho: 1.2, R: 0.68, k: 'sun' }, { a: 42, f: 92, rho: 1.15, R: 0.64, k: 'sun' },
-    { a: 56, f: -90, rho: 1.45, R: 0.42, k: 'chry' }, { a: 68, f: -55, rho: 1.45, R: 0.4, k: 'chry' }, { a: 66, f: -125, rho: 1.45, R: 0.4, k: 'chry' },
-    { a: 62, f: -5, rho: 1.45, R: 0.4, k: 'chry' }, { a: 70, f: 30, rho: 1.45, R: 0.38, k: 'chry' }, { a: 64, f: 62, rho: 1.45, R: 0.38, k: 'chry' },
-    { a: 70, f: 130, rho: 1.45, R: 0.38, k: 'chry' }, { a: 62, f: 165, rho: 1.45, R: 0.4, k: 'chry' }, { a: 70, f: 205, rho: 1.45, R: 0.38, k: 'chry' },
-    { a: 74, f: -160, rho: 1.45, R: 0.36, k: 'chry' }, { a: 66, f: 232, rho: 1.4, R: 0.15, k: 'pom' }, { a: 62, f: 100, rho: 1.4, R: 0.14, k: 'pom' },
+    { a: 31, f: 285, rho: 1.18, R: 0.76, k: 'sun' }, { a: 37, f: 170, rho: 1.18, R: 0.72, k: 'sun' }, { a: 36, f: 45, rho: 1.18, R: 0.72, k: 'sun' },
+    { a: 57, f: 226, rho: 1.34, R: 0.36, k: 'chry' }, { a: 41, f: 226, rho: 1.36, R: 0.32, k: 'chry' }, { a: 73, f: 212, rho: 1.26, R: 0.33, k: 'chry' }, { a: 74, f: 242, rho: 1.26, R: 0.34, k: 'chry' },
+    { a: 73, f: 272, rho: 1.28, R: 0.34, k: 'chry' }, { a: 72, f: 302, rho: 1.28, R: 0.35, k: 'chry' }, { a: 57, f: 334, rho: 1.34, R: 0.36, k: 'chry' }, { a: 73, f: 332, rho: 1.26, R: 0.33, k: 'chry' },
+    { a: 68, f: 2, rho: 1.3, R: 0.35, k: 'chry' }, { a: 72, f: 38, rho: 1.26, R: 0.34, k: 'chry' }, { a: 60, f: 86, rho: 1.32, R: 0.36, k: 'chry' }, { a: 60, f: 122, rho: 1.32, R: 0.36, k: 'chry' }, { a: 72, f: 180, rho: 1.26, R: 0.33, k: 'chry' },
+    { a: 44, f: 352, rho: 1.40, R: 0.14, k: 'pom' }, { a: 58, f: 200, rho: 1.46, R: 0.13, k: 'pom' }, { a: 46, f: 108, rho: 1.42, R: 0.14, k: 'pom' },
   ];
-  heads.forEach((h, i) => {
-    const dir = dirAt(h.a, h.f); h.c = add(D, mul(dir, h.rho)); h.ax = norm(add(mul(dir, h.k === 'chry' ? 0.45 : 0.65), mul(U, h.k === 'chry' ? 0.55 : 0.35)));
-    if (h.k === 'pom') return;
-    STEM0 = 0.6 + i * 0.1; STEMD = 2.4;
-    addStem(h.c, add(D, mul(dir, 0.3)), root, h.k === 'sun' ? 0.045 : 0.015, h.k === 'sun' ? 1500 : 450);
-  });
   let ci = 0;
   heads.forEach((h, i) => {
-    if (h.k === 'sun') { setG(h.c, 1.4 + i * 0.5, 2.4); addFlower(h.c, h.ax, h.R, 'sun'); }
-    else if (h.k === 'chry') { setG(h.c, 2.4 + ci++ * 0.3, 1.8); addFlower(h.c, h.ax, h.R, 'chry'); }
-    else { setG(h.c, 3.0 + ci * 0.1, 1.2); addPom(h.c, h.R); }
+    const dir = dirAt(h.a, h.f); h.c = add(D, mul(dir, h.rho)); h.ax = norm(add(mul(dir, 0.7), mul(U, 0.3)));
+    STEM0 = 1.0 + i * 0.08; STEMD = 1.8;
+    addStem(h.c, add(D, mul(dir, 0.35)), tie, h.k === 'sun' ? 0.04 : 0.014, h.k === 'sun' ? 1200 : 300);
+    if (h.k === 'sun') { setG(h.c, 2.2 + i * 0.5, 2.2); addFlower(h.c, h.ax, h.R, 'sun'); }
+    else if (h.k === 'chry') { setG(h.c, 3.0 + ci++ * 0.2, 1.7); addFlower(h.c, h.ax, h.R, 'chry'); }
+    else { setG(h.c, 4.6 + (i - 16) * 0.25, 1.1); addPom(h.c, h.R); }
   });
-  const base = add(D, mul(U, -1.0)), top1 = add(add(add(D, mul(U, 1.75)), mul(XA, 0.18)), mul(YA, 0.1)), top2 = add(add(add(D, mul(U, 1.6)), mul(XA, -0.3)), mul(YA, 0.25));
-  setG(base, 3.4, 2.2); addStatice(base, top1, 5); addStatice(base, top2, 4);
-  setG(base, 4.0, 2.2); addFiller(base, add(add(D, mul(U, 1.55)), mul(XA, 0.4)), 6);
-  const cc = add(add(add(D, mul(U, 1.5)), mul(XA, -0.5)), mul(YA, 0.5));
-  setG(cc, 6.2, 1.4); addCard(cc, norm([-0.15, 0.25, 1]), 0.34, 0.2, 0.2, base);
+  const base = at(0, 0.05, 0.1);
+  AO = 0.95;
+  setG(base, 4.6, 1.9); addStatice(base, at(-0.08, 0.42, 2.0), 30, 0.13); addStatice(base, at(0.16, 0.26, 1.72), 20, 0.12); addStatice(base, at(-0.2, 0.2, 1.6), 14, 0.1);
+  setG(base, 5.0, 1.9); addFiller(base, at(0.32, 0.42, 1.72), 5); addFiller(base, at(-0.32, 0.34, 1.6), 4);
+  AO = null;
+  const cc = at(0.2, 0.72, 2.32);
+  setG(at(0.05, 0.4, 0.9), 6.2, 1.3); addCard(cc, norm([-0.05, 0.12, 1]), 0.46, 0.31, -0.07, at(0.05, 0.4, 0.9));
+  bakeShadows();
 }
 buildScene();
 
 const VS = `
-attribute vec3 aPos, aCol, aCen; attribute vec2 aG;
+attribute vec3 aPos, aCol, aCen, aN; attribute vec2 aG, aX;
 uniform mat3 uR; uniform float uT, uF, uAsp, uPs, uGrow, uOff;
-varying vec3 vC;
+varying vec3 vC, vN, vV; varying vec2 vX; varying float vD;
 vec3 flow(vec3 p, float t){
   return vec3(
     sin(p.y*1.9 + t*0.55) + 0.6*sin(p.z*3.1 + p.x*1.3 + t*0.37),
@@ -325,28 +413,49 @@ vec3 flow(vec3 p, float t){
 }
 void main(){
   float x = clamp((uGrow - aG.x) / aG.y, 0.0, 1.0);
-  if (x <= 0.001) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; vC = vec3(0.0); return; }
-  float g = 1.0 + 2.2*pow(x - 1.0, 3.0) + 1.2*pow(x - 1.0, 2.0);
+  float g = x <= 0.001 ? 0.0 : 1.0 + 2.2*pow(1.0 - x, 3.0)*-1.0 + 1.2*pow(1.0 - x, 2.0);
   vec3 p = aCen + (aPos - aCen) * g;
-  p += 0.025 * flow(p, uT) * x;
-  p += 0.004 * flow(p*3.7 + 4.0, uT*1.9);
+  p += 0.02 * flow(p, uT);
   vec3 q = uR * p;
   float w = 6.0 - q.z;
   gl_Position = vec4(q.x*uF/uAsp, (q.y + uOff)*uF, (-q.z*0.15)*w, w);
   gl_PointSize = uPs * 6.0 / w;
-  vC = aCol;
+  if (x <= 0.001) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; }
+  vC = aCol; vN = uR * aN; vV = vec3(0.0, 0.0, 6.0) - q; vX = aX; vD = q.z;
 }`;
-const FS = `precision mediump float; varying vec3 vC; uniform float uRound;
-void main(){ if (uRound > 0.5) { vec2 d = gl_PointCoord - 0.5; if (dot(d, d) > 0.25) discard; } gl_FragColor = vec4(vC, 1.0); }`;
+const FS = `precision highp float;
+varying vec3 vC, vN, vV; varying vec2 vX; varying float vD;
+uniform float uRound, uPaper; uniform vec3 uL;
+void main(){
+  if (uRound > 0.5) { vec2 d = gl_PointCoord - 0.5; if (dot(d, d) > 0.25) discard; }
+  vec3 c = vC; float ao = vX.x, s = vX.y;
+  if (dot(vN, vN) > 0.05) {
+    vec3 n = normalize(vN), v = normalize(vV); float back = 0.0;
+    if (dot(n, v) < 0.0) { n = -n; back = 1.0; }
+    float d = dot(n, uL); if (uPaper > 0.5 && back < 0.5) s = 0.45 + 0.55*s;
+    if (uPaper > 0.5) ao = mix(0.75 + 0.25*ao, ao, back);
+    float lit = (0.32 + 0.10*n.y + 0.30*dot(n, v)) * ao + (0.86*max(d, 0.0) + 0.22*max(-d, 0.0)) * s * (0.45 + 0.55*ao);
+    if (uPaper > 0.5) lit += 0.34*dot(n, v)*(1.0 - 0.6*back); else lit *= 0.84;
+    c *= lit;
+    if (uPaper > 0.5) {
+      float h = max(dot(n, normalize(uL + v)), 0.0);
+      c += (vec3(0.55, 0.36, 0.22) * pow(h, 26.0) + vec3(0.10, 0.05, 0.03) * pow(h, 6.0)) * s;
+      c += vC * 0.18 * pow(1.0 - max(dot(n, v), 0.0), 3.0);
+    }
+  } else c *= ao * (0.55 + 0.45*s);
+  c *= mix(0.55, 1.12, smoothstep(-2.2, 1.5, vD));
+  gl_FragColor = vec4(c, 1.0);
+}`;
 function sh(type, s) { const o = gl.createShader(type); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; }
 const prog = gl.createProgram();
 gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
 gl.linkProgram(prog); gl.useProgram(prog);
-const loc = {}; for (const n of ['aPos', 'aCol', 'aCen', 'aG']) loc[n] = gl.getAttribLocation(prog, n);
-const U_ = {}; for (const n of ['uR', 'uT', 'uF', 'uAsp', 'uPs', 'uGrow', 'uOff', 'uRound']) U_[n] = gl.getUniformLocation(prog, n);
-const NP = PTS.length / 16, vb = gl.createBuffer();
-gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(PTS), gl.STATIC_DRAW);
-[['aPos', 3, 0], ['aCol', 3, 12], ['aCen', 3, 44], ['aG', 2, 56]].forEach(([n, k, o]) => { gl.enableVertexAttribArray(loc[n]); gl.vertexAttribPointer(loc[n], k, gl.FLOAT, false, 64, o); });
+const loc = {}; for (const n of ['aPos', 'aCol', 'aCen', 'aG', 'aN', 'aX']) loc[n] = gl.getAttribLocation(prog, n);
+const U_ = {}; for (const n of ['uR', 'uT', 'uF', 'uAsp', 'uPs', 'uGrow', 'uOff', 'uRound', 'uPaper', 'uL']) U_[n] = gl.getUniformLocation(prog, n);
+const NP = PTS.length / 16, NM = MESH.length / 16, NI = INK.length / 16, ALL = new Float32Array(PTS.length + MESH.length + INK.length), vb = gl.createBuffer();
+ALL.set(PTS); ALL.set(MESH, PTS.length); ALL.set(INK, PTS.length + MESH.length);
+gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, ALL, gl.STATIC_DRAW);
+[['aPos', 3, 0], ['aCol', 3, 12], ['aCen', 3, 44], ['aG', 2, 56], ['aN', 3, 24], ['aX', 2, 36]].forEach(([n, k, o]) => { gl.enableVertexAttribArray(loc[n]); gl.vertexAttribPointer(loc[n], k, gl.FLOAT, false, 64, o); });
 gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
 
 const ctx = GLMODE ? null : out.getContext('2d');
@@ -357,7 +466,7 @@ function resize() {
   if (GLMODE) { cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR); }
   else {
     out.width = W * DPR; out.height = H * DPR;
-    fs = clamp(W / 78, 7, 13); cw = fs * 0.6; chh = fs; cols = Math.floor(W / cw); rows = Math.floor(H / chh);
+    fs = clamp(W / 78, 6, 11); cw = fs * 0.6; chh = fs; cols = Math.floor(W / cw); rows = Math.floor(H / chh);
     small.width = cols; small.height = rows;
     cv.width = cols * 6; cv.height = Math.round(cv.width * H / W);
     stars = Array.from({ length: Math.round(cols * rows / 90) }, () => ({ x: rand() * cols | 0, y: rand() * rows | 0, ph: rand() * TAU, c: rand() < .5 ? '.' : '*' }));
@@ -381,16 +490,21 @@ function drawGL(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; t += dt; T += dt;
   mouse.x += (mouse.tx - mouse.x) * 0.05; mouse.y += (mouse.ty - mouse.y) * 0.05;
   rot.y += (rot.ty - rot.y) * 0.15; rot.p += (rot.tp - rot.p) * 0.15;
-  const ay = Math.sin(t * 0.23) * 0.10 + mouse.x * 0.28 + rot.y, ax = Math.sin(t * 0.17 + 1) * 0.04 + mouse.y * 0.16 + rot.p;
+  const ay = Math.sin(t * 0.35) * 0.38 - 1.5 * Math.pow(1 - clamp(T / 7), 3) + mouse.x * 0.28 + rot.y, ax = Math.sin(t * 0.17 + 1) * 0.04 + mouse.y * 0.16 + rot.p;
   const cy = Math.cos(ay), sy = Math.sin(ay), cx = Math.cos(ax), sx = Math.sin(ax);
   const asp = cv.width / cv.height;
   gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-  gl.uniformMatrix3fv(U_.uR, false, [cy, sx * sy, -cx * sy, 0, cx, sx, sy, -sx * cy, cx * cy]);
+  const R = [cy, sx * sy, -cx * sy, 0, cx, sx, sy, -sx * cy, cx * cy], l = LIGHT;
+  gl.uniformMatrix3fv(U_.uR, false, R);
+  gl.uniform3f(U_.uL, R[0] * l[0] + R[3] * l[1] + R[6] * l[2], R[1] * l[0] + R[4] * l[1] + R[7] * l[2], R[2] * l[0] + R[5] * l[1] + R[8] * l[2]);
   gl.uniform1f(U_.uT, t); gl.uniform1f(U_.uAsp, asp); gl.uniform1f(U_.uGrow, T);
-  gl.uniform1f(U_.uF, Math.min(3.0 * asp, 2.2)); gl.uniform1f(U_.uOff, 0.45);
-  gl.uniform1f(U_.uRound, GLMODE ? 1 : 0);
-  gl.uniform1f(U_.uPs, GLMODE ? clamp(cv.height / 900 * 3.2, 2.4, 7) : Math.max(1.3, cv.height / 900 * 2.0));
-  gl.drawArrays(gl.POINTS, 0, NP);
+  const F = Math.min(2.38 * asp, 1.55);
+  gl.uniform1f(U_.uF, F); gl.uniform1f(U_.uOff, 0.30);
+  const ps = F * cv.height * 0.5 / 6 * 0.024;
+  gl.uniform1f(U_.uPaper, 1); gl.uniform1f(U_.uRound, 0); gl.drawArrays(gl.TRIANGLES, NP, NM);
+  gl.uniform1f(U_.uPaper, 0); gl.uniform1f(U_.uRound, GLMODE ? 1 : 0);
+  gl.uniform1f(U_.uPs, Math.max(1.6, ps)); gl.drawArrays(gl.POINTS, 0, NP);
+  if (GLMODE) { gl.uniform1f(U_.uPs, Math.max(1, ps * 0.42)); gl.drawArrays(gl.POINTS, NP + NM, NI); }
 }
 function frameLoop(now) {
   requestAnimationFrame(frameLoop);
@@ -412,7 +526,7 @@ function frameLoop(now) {
     if (m < 16) continue;
     const L = m / 255, k = 255 / m * (0.5 + 0.5 * Math.min(1, L * 1.3));
     ctx.fillStyle = 'rgb(' + (r * k | 0) + ',' + (g * k | 0) + ',' + (b * k | 0) + ')';
-    ctx.fillText(RAMP[Math.min(RAMP.length - 1, 1 + (Math.pow(clamp((L - 0.12) / 0.88), 1.7) * (RAMP.length - 1)) | 0)], x * cw, y * chh);
+    ctx.fillText(RAMP[Math.min(RAMP.length - 1, 1 + (Math.pow(clamp((L - 0.08) / 0.92), 1.4) * (RAMP.length - 1)) | 0)], x * cw, y * chh);
   }
 }
 requestAnimationFrame(frameLoop);
